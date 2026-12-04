@@ -1,0 +1,35 @@
+# GC Compound Explorer
+
+A browser-only static version of the GC analysis app. It does not include or automatically load any CSV files. Uploaded files are processed in the browser and are not sent to a server.
+
+## Run locally
+
+Open `index.html` in a browser, or serve this folder with any static file server. For example, from this folder:
+
+```powershell
+py -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
+
+The page uses Papa Parse, Plotly.js, and jsPDF from their public CDNs, so an internet connection is needed to load CSV parsing, interactive charts, and PDF export.
+
+## Upload format
+
+Upload one or more CSV files. Each file becomes a GC run. The CSVs must have columns named `Component RT`, `Compound Name`, and `Component Area` (punctuation and capitalization do not matter).
+
+The maximum-compounds slider is set to the number of unique nonblank compound names found in the uploaded files. It has no fixed compound-count cap. Summary tables show at most 500 rows at a time; the CSV downloads include all matching rows.
+
+## Download by detection count
+
+In the **Combined data** tab, use **Detected in exactly this many files** to select a count from 1 to the number of uploaded files, then click **Download exact-count combined CSV**. The download includes every observation for nonblank compounds found in exactly that many distinct files, not compounds found in at least that many files. Multiple observations in one file count as one detection. The button is disabled when no compounds match.
+
+Use the second slider, **Detected in at least this many files**, and **Download at-least-count combined CSV** to include compounds found in the selected number of files or more. Its range is also 1 to the number of uploaded files, and it operates independently of the exact-count slider. Repeated observations within one file still count as one detection. Its button is disabled when no compounds match.
+
+Both exports include all observations for matching nonblank compounds and are independent of compound search, minimum-run threshold, and maximum-compounds settings. They respect the area-units toggle and include the matching rule and selected file count in their filenames (for example, `combined_gc_data_at_least_2_files_millions.csv`). Both sliders reset to 1 when files are replaced or cleared. The existing **Download combined CSV** still exports all uploaded rows.
+
+## Area units
+
+**Area in millions** is enabled by default. Component areas, means, and standard deviations in plots, tables, and downloads are divided by 1,000,000. Turn the toggle off to restore original values. Uploaded data remains unchanged; retention times and detection counts are never scaled. Logarithmic plots use the selected area units before taking logarithms.
+
+Downloads in millions have `_millions` appended to their filenames; CSV column names remain unchanged.

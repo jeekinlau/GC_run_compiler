@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>GC Compound Explorer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="GC Compound Explorer home">
+          <span class="brand-mark" aria-hidden="true">GC</span>
+          <span>Compound Explorer</span>
+        </a>
+        <span class="privacy-note"><span class="privacy-dot"></span> Files stay in your browser</span>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div class="eyebrow">CHROMATOGRAPHY WORKSPACE</div>
+          <h1>Explore your GC runs.</h1>
+          <p>Compare compound abundance, run-to-run consistency, and detection frequency across your files.</p>
+        </section>
+
+        <section class="upload-card card" aria-labelledby="upload-heading">
+          <div class="section-heading">
+            <div>
+              <div class="eyebrow">START WITH YOUR DATA</div>
+              <h2 id="upload-heading">Upload GC run files</h2>
+            </div>
+            <button id="clear-files" class="button button-quiet" type="button" disabled>Clear files</button>
+          </div>
+          <label id="drop-zone" class="drop-zone" for="csv-files">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <span class="drop-title">Choose CSV files or drop them here</span>
+            <span class="drop-hint">Upload one or more runs. Required columns: Component RT, Compound Name, Component Area.</span>
+            <input id="csv-files" type="file" accept=".csv,text/csv" multiple>
+          </label>
+          <div id="file-list" class="file-list" aria-live="polite"></div>
+          <div id="notice" class="notice" role="status" aria-live="polite"></div>
+          <div id="error" class="error-message" role="alert"></div>
+        </section>
+
+        <section id="workspace" class="workspace" hidden>
+          <div class="metrics" aria-label="Dataset summary">
+            <article class="metric-card"><span class="metric-label">GC runs</span><strong id="metric-runs">0</strong></article>
+            <article class="metric-card"><span class="metric-label">Input rows</span><strong id="metric-rows">0</strong></article>
+            <article class="metric-card"><span class="metric-label">Unique compounds</span><strong id="metric-compounds">0</strong></article>
+            <article class="metric-card"><span class="metric-label">Meet run threshold</span><strong id="metric-qualifying">0</strong></article>
+          </div>
+
+          <div class="toolbar card">
+            <label class="control control-search">
+              <span>Find a compound</span>
+              <input id="search" type="search" placeholder="Search compound names" autocomplete="off">
+            </label>
+            <label class="control">
+              <span>Minimum runs detected <output id="min-runs-value">3</output></span>
+              <input id="min-runs" type="range" min="1" max="1" value="1" disabled>
+              <small>Sets which compounds qualify for the summary and top-compound plots.</small>
+            </label>
+            <label class="control control-count">
+              <span>Maximum compounds shown <output id="max-compounds-value">0</output></span>
+              <input id="max-compounds" type="range" min="1" max="0" value="0" disabled>
+              <small id="max-compounds-hint">Upload data to set the available range.</small>
+            </label>
+          </div>
+
+          <label class="area-toggle">
+            <input id="area-millions" type="checkbox" role="switch" checked>
+            <span>Area in millions (divide by 1,000,000)</span>
+            <small>Applies to plots, tables, and downloads. Turn off for original area values.</small>
+          </label>
+
+          <nav class="tabs" aria-label="Analysis views" role="tablist">
+            <button class="tab active" id="tab-plots" type="button" role="tab" aria-selected="true" aria-controls="panel-plots">Plots</button>
+            <button class="tab" id="tab-summary" type="button" role="tab" aria-selected="false" aria-controls="panel-summary">Compound summary</button>
+            <button class="tab" id="tab-data" type="button" role="tab" aria-selected="false" aria-controls="panel-data">Combined data</button>
+          </nav>
+
+          <section id="panel-plots" class="tab-panel card" role="tabpanel" aria-labelledby="tab-plots">
+            <div class="plot-toolbar">
+              <label class="control plot-picker">
+                <span>Analysis</span>
+                <select id="plot-type">
+                  <option value="mean_area">Mean component area</option>
+                  <option value="mean_sd">Mean and standard deviation</option>
+                  <option value="detection_histogram">Detection count distribution</option>
+                  <option value="boxplot">Component area by compound and run</option>
+                  <option value="heatmap">Top-compound run heatmap</option>
+                  <option value="paired">Complete-compound run comparison</option>
+                  <option value="correlation">Run-to-run area correlations</option>
+                  <option value="retention">Retention time versus area</option>
+                  <option value="detection_frequency">Detection frequency across runs</option>
+                </select>
+              </label>
+              <button id="download-plot" class="button button-secondary" type="button" disabled>Download plot PDF</button>
+            </div>
+            <p id="plot-caption" class="plot-caption"></p>
+            <div id="chart" class="chart" aria-label="Selected data visualization" role="img"></div>
+          </section>
+
+          <section id="panel-summary" class="tab-panel card" role="tabpanel" aria-labelledby="tab-summary" hidden>
+            <div class="section-heading table-heading">
+              <div>
+                <div class="eyebrow">COMPOUND-LEVEL STATISTICS</div>
+                <h2>Compound summary</h2>
+              </div>
+              <div class="download-row">
+                <button id="download-qualifying" class="button button-secondary" type="button" disabled>Download qualifying CSV</button>
+                <button id="download-below" class="button button-secondary" type="button" disabled>Download below-threshold CSV</button>
+              </div>
+            </div>
+            <p class="table-note">Mean and standard deviation use individual non-missing area rows. Run count is the number of distinct runs containing the compound. The table shows up to 500 matching rows; downloads include all matching rows.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Compound</th><th id="mean-area-heading">Mean area (millions)</th><th id="sd-area-heading">Standard deviation (millions)</th><th>Runs detected</th></tr></thead>
+                <tbody id="summary-body"></tbody>
+              </table>
+            </div>
+            <p id="summary-count" class="table-count"></p>
+          </section>
+
+          <section id="panel-data" class="tab-panel card" role="tabpanel" aria-labelledby="tab-data" hidden>
+            <div class="section-heading table-heading">
+              <div>
+                <div class="eyebrow">UPLOADED OBSERVATIONS</div>
+                <h2>Combined data</h2>
+              </div>
+              <button id="download-combined" class="button button-secondary" type="button" disabled>Download combined CSV</button>
+            </div>
+            <p class="table-note">Use the compound search above to filter this view. The table shows up to 500 rows; the download includes all uploaded rows.</p>
+            <div class="plot-toolbar">
+              <label class="control plot-picker" for="exact-runs">
+                <span>Detected in exactly this many files <output id="exact-runs-value" for="exact-runs">1</output></span>
+                <input id="exact-runs" type="range" min="1" max="1" step="1" value="1" disabled aria-describedby="exact-runs-hint">
+                <small id="exact-runs-hint">Upload files to choose a detection count.</small>
+              </label>
+              <button id="download-exact" class="button button-secondary" type="button" disabled>Download exact-count combined CSV</button>
+            </div>
+            <p class="table-note">This download keeps every original observation for compounds detected in exactly the selected number of distinct input files. Repeated rows within a file count as one detection. Search, minimum runs, and maximum compounds shown do not limit this download; the area-units toggle still applies.</p>
+            <div class="plot-toolbar">
+              <label class="control plot-picker" for="at-least-runs">
+                <span>Detected in at least this many files <output id="at-least-runs-value" for="at-least-runs">1</output></span>
+                <input id="at-least-runs" type="range" min="1" max="1" step="1" value="1" disabled aria-describedby="at-least-runs-hint">
+                <small id="at-least-runs-hint">Upload files to choose a detection count.</small>
+              </label>
+              <button id="download-at-least" class="button button-secondary" type="button" disabled>Download at-least-count combined CSV</button>
+            </div>
+            <p class="table-note">This download keeps every original observation for compounds detected in at least the selected number of distinct input files. It is independent of the exact-count slider, search, minimum runs, and maximum compounds shown; the area-units toggle still applies.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Retention time</th><th>Compound</th><th id="data-area-heading">Component area (millions)</th><th>GC run</th></tr></thead>
+                <tbody id="data-body"></tbody>
+              </table>
+            </div>
+            <p id="data-count" class="table-count"></p>
+          </section>
+        </section>
+
+        <section id="empty-state" class="empty-state card">
+          <div class="empty-illustration" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+          <h2>Your analysis starts with an upload</h2>
+          <p>No sample data is preloaded. Choose one or more GC CSV files above to explore your compounds.</p>
+        </section>
+      </main>
+      <footer>GC Compound Explorer <span>·</span> Static browser app</footer>
+    </div>
+  </body>
+</html>
