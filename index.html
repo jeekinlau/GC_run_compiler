@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@upsetjs/venn.js@2.0.0/build/venn.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="app.js" defer></script>
   </head>
@@ -98,6 +99,7 @@
                   <option value="correlation">Run-to-run area correlations</option>
                   <option value="retention">Retention time versus area</option>
                   <option value="detection_frequency">Detection frequency across runs</option>
+                  <option value="euler">Compound overlap Euler diagram (all files)</option>
                 </select>
               </label>
               <button id="download-plot" class="button button-secondary" type="button" disabled>Download plot PDF</button>

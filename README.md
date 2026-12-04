@@ -12,13 +12,21 @@ py -m http.server 8000
 
 Then open `http://localhost:8000`.
 
-The page uses Papa Parse, Plotly.js, and jsPDF from their public CDNs, so an internet connection is needed to load CSV parsing, interactive charts, and PDF export.
+The page uses Papa Parse, Plotly.js, @upsetjs/venn.js, and jsPDF from their public CDNs, so an internet connection is needed to load CSV parsing, interactive charts, Euler layouts, and PDF export.
 
 ## Upload format
 
 Upload one or more CSV files. Each file becomes a GC run. The CSVs must have columns named `Component RT`, `Compound Name`, and `Component Area` (punctuation and capitalization do not matter).
 
 The maximum-compounds slider is set to the number of unique nonblank compound names found in the uploaded files. It has no fixed compound-count cap. Summary tables show at most 500 rows at a time; the CSV downloads include all matching rows.
+
+## Compound overlap Euler diagram
+
+In **Plots**, choose **Compound overlap Euler diagram (all files)**. One plot compares all uploaded files together, including uploads with more than three files. The annotation reports the total distinct compounds and the count shared by every file (including zero). File IDs (F1, F2, etc.) identify the circles; the table below the diagram maps each ID to its filename and distinct-compound total, followed by exact overlap counts.
+
+Each nonblank compound name counts once per file, even with repeated rows or missing/nonpositive areas. Matching uses the same trimmed, case-sensitive names as the compound summaries. Each overlap row counts compounds found in **only** the listed files, excluding every other file. These overlap rows sum to the total number of distinct compounds. Files with no named compounds have a zero total and no circle.
+
+Circle areas and overlaps are approximate: arbitrary multi-file intersections cannot always be represented exactly with circles. Nonempty regions are labeled where the layout has room; the table retains every observed combination, including ones the circle layout cannot show. Search, run thresholds, compound limits, and area units do not change this analysis. **Download plot PDF** exports the diagram and count table.
 
 ## Download by detection count
 

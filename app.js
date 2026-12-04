@@ -11,6 +11,7 @@
     exactRuns: 1,
     atLeastRuns: 1,
     maxCompounds: 0,
+    eulerPlot: null,
     plotHeight: 520
   };
 
@@ -23,7 +24,8 @@
     paired: "Mean positive area by run for qualifying compounds with a valid positive mean in every uploaded run.",
     correlation: "Pairwise run comparisons use compounds with positive mean area in both runs; axes are logarithmic.",
     retention: "Retention time against positive component area, colored by run. This view includes all uploaded rows.",
-    detection_frequency: "Number of compounds found in one, two, or more distinct runs. This view includes all compounds."
+    detection_frequency: "Number of compounds found in one, two, or more distinct runs. This view includes all compounds.",
+    euler: "All uploaded files together. Each nonblank compound counts once per file, regardless of area. Circle areas and overlaps are approximate; labels and the table give exact counts. Each overlap row includes only the listed files, excluding all others. Search, run thresholds, compound limits, and area units do not affect this view."
   };
 
   function setNotice(message, isError = false) {
@@ -385,6 +387,165 @@
     state.plotHeight = 420;
   }
 
+  function makeEulerPlot(layout) {
+    if (!window.venn) {
+      return { empty: "Euler diagrams could not load. Check your internet connection and reload the page." };
+    }
+    if (!state.summaries.length) {
+      return { empty: "No nonblank compound names are available for an Euler diagram." };
+    }
+    if (state.eulerPlot) return state.eulerPlot;
+
+    const memberships = new Map();
+    state.files.forEach((file, index) => {
+      for (const row of file.rows) {
+        const name = row["Compound.Name"];
+        if (!name) continue;
+        if (!memberships.has(name)) memberships.set(name, new Set());
+        memberships.get(name).add(index);
+      }
+    });
+    const grouped = new Map();
+    for (const files of memberships.values()) {
+      const ids = Array.from(files);
+      const key = ids.join(",");
+      if (!grouped.has(key)) grouped.set(key, { ids, size: 0 });
+      grouped.get(key).size += 1;
+    }
+    const regions = Array.from(grouped.values())
+      .sort((a, b) => b.ids.length - a.ids.length || b.size - a.size || a.ids.join(",").localeCompare(b.ids.join(",")));
+    const totals = state.files.map((_, index) =>
+      regions.reduce((sum, region) => sum + (region.ids.includes(index) ? region.size : 0), 0)
+    );
+    const active = totals.map((size, index) => index).filter((index) => totals[index] > 0);
+    const areas = new Map();
+    const addArea = (ids) => {
+      areas.set(ids.join(","), {
+        sets: ids.map(String),
+        size: regions.reduce((sum, region) =>
+          sum + (ids.every((id) => region.ids.includes(id)) ? region.size : 0), 0)
+      });
+    };
+    for (let first = 0; first < active.length; first += 1) {
+      addArea([active[first]]);
+      for (let second = first + 1; second < active.length; second += 1) {
+        addArea([active[first], active[second]]);
+      }
+    }
+    // Include observed higher-order overlaps without enumerating every possible subset.
+    for (const region of regions) {
+      if (region.ids.length > 2) addArea(region.ids);
+    }
+    addArea(active);
+    const circles = window.venn.normalizeSolution(window.venn.venn(Array.from(areas.values())));
+    for (const id of active) {
+      const circle = circles[id];
+      if (!circle || ![circle.x, circle.y, circle.radius].every(Number.isFinite) || circle.radius <= 0) {
+        throw new Error("The Euler layout could not be calculated for these files.");
+      }
+    }
+    const colors = ["#2874a6", "#dd8f32", "#3b936f", "#906fbd", "#bf5a55", "#4c9da0", "#b36b99"];
+    const traces = active.map((id) => {
+      const circle = circles[id];
+      const angles = Array.from({ length: 129 }, (_, index) => index * 2 * Math.PI / 128);
+      return {
+        type: "scatter",
+        mode: "lines",
+        name: `F${id + 1} (${totals[id]} compounds)`,
+        x: angles.map((angle) => circle.x + circle.radius * Math.cos(angle)),
+        y: angles.map((angle) => circle.y + circle.radius * Math.sin(angle)),
+        fill: "toself",
+        fillcolor: colors[id % colors.length] + "33",
+        line: { color: colors[id % colors.length], width: 2 },
+        hoveron: "fills",
+        hovertemplate: `F${id + 1}: ${totals[id]} distinct compounds<extra></extra>`
+      };
+    });
+    const points = [];
+    for (const region of regions) {
+      const inside = region.ids.map((id) => circles[id]);
+      const outside = active.filter((id) => !region.ids.includes(id)).map((id) => circles[id]);
+      const point = window.venn.computeTextCentre(inside, outside);
+      const distance = (circle) => Math.hypot(point.x - circle.x, point.y - circle.y);
+      if (Number.isFinite(point.x) && Number.isFinite(point.y) &&
+          inside.every((circle) => distance(circle) < circle.radius) &&
+          outside.every((circle) => distance(circle) > circle.radius)) {
+        points.push({ ...point, region });
+      }
+    }
+    traces.push({
+      type: "scatter",
+      mode: "text",
+      x: points.map((point) => point.x),
+      y: points.map((point) => point.y),
+      text: points.map((point) => String(point.region.size)),
+      customdata: points.map((point) => point.region.ids.map((id) => `F${id + 1}`).join(" + ")),
+      textfont: { size: 16, color: "#1c2c3c" },
+      hovertemplate: "%{customdata} only<br>%{text} distinct compounds<extra></extra>",
+      showlegend: false
+    });
+    const escapeText = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const labels = [
+      ...state.files.map((file, id) => `F${id + 1}: ${escapeText(file.runName)}`),
+      "<b>Exact file combinations (excluding all other files)</b>",
+      ...regions.map((region) => region.ids.map((id) => `F${id + 1}`).join(" + ") + " only")
+    ];
+    const counts = [...totals, "", ...regions.map((region) => region.size)];
+    const tableHeight = 34 + labels.reduce((sum, label) => sum + Math.max(28, Math.ceil(label.length / 45) * 20 + 8), 0);
+    const plotHeight = 650 + tableHeight;
+    const contentHeight = plotHeight - 110;
+    const tableTop = tableHeight / contentHeight;
+    traces.push({
+      type: "table",
+      domain: { x: [0, 1], y: [0, tableTop] },
+      columnwidth: [4, 1],
+      header: {
+        values: ["<b>File totals / exact overlap regions</b>", "<b>Distinct compounds</b>"],
+        fill: { color: "#eaf4fb" },
+        align: ["left", "right"],
+        height: 34
+      },
+      cells: {
+        values: [labels, counts],
+        fill: { color: "#f8fbfd" },
+        align: ["left", "right"],
+        height: 28,
+        font: { size: 12, color: "#435568" }
+      }
+    });
+    const bounds = {
+      left: Math.min(...active.map((id) => circles[id].x - circles[id].radius)),
+      right: Math.max(...active.map((id) => circles[id].x + circles[id].radius)),
+      bottom: Math.min(...active.map((id) => circles[id].y - circles[id].radius)),
+      top: Math.max(...active.map((id) => circles[id].y + circles[id].radius))
+    };
+    const padding = Math.max(bounds.right - bounds.left, bounds.top - bounds.bottom) * 0.08;
+    state.eulerPlot = {
+      data: traces,
+      layout: layout("Compound Overlap Across All Files (Euler Diagram)", {
+        height: plotHeight,
+        margin: { l: 20, r: 20, t: 70, b: 40 },
+        xaxis: { visible: false, range: [bounds.left - padding, bounds.right + padding], constrain: "domain" },
+        yaxis: {
+          visible: false,
+          range: [bounds.bottom - padding, bounds.top + padding],
+          domain: [tableTop + 40 / contentHeight, 1],
+          scaleanchor: "x",
+          scaleratio: 1,
+          constrain: "domain"
+        },
+        legend: { orientation: "h", y: 1.08, x: 0, itemclick: false, itemdoubleclick: false },
+        annotations: [{
+          xref: "paper", yref: "paper", x: 0, y: tableTop + 12 / contentHeight,
+          xanchor: "left", yanchor: "bottom", showarrow: false,
+          text: `Unique compounds: ${memberships.size} | Shared by all ${state.files.length} files: ${regions.find((region) => region.ids.length === state.files.length)?.size ?? 0}<br>Approximate circles; exact counts below. Empty regions are not labeled.`,
+          font: { size: 11 }
+        }]
+      })
+    };
+    return state.eulerPlot;
+  }
+
   function makePlot() {
     const type = $("plot-type").value;
     const allSummaries = matchingSummaries();
@@ -412,6 +573,8 @@
       yaxis: { ...yAxis },
       ...overrides
     });
+
+    if (type === "euler") return makeEulerPlot(layout);
 
     if (type === "mean_area") {
       const data = selected.filter((item) => item.mean_value !== null && Number.isFinite(item.mean_value));
@@ -771,9 +934,11 @@
   async function renderPlot() {
     const chart = $("chart");
     $("plot-caption").textContent = plotDescriptions[$("plot-type").value] || "";
-    $("plot-caption").textContent += $("area-millions").checked
-      ? " Area values are divided by 1,000,000."
-      : " Area values use original units.";
+    if ($("plot-type").value !== "euler") {
+      $("plot-caption").textContent += $("area-millions").checked
+        ? " Area values are divided by 1,000,000."
+        : " Area values use original units.";
+    }
     if (!state.files.length) {
       emptyChart("Upload one or more CSV files to display an analysis.");
       return;
@@ -783,13 +948,13 @@
       return;
     }
 
-    const plot = makePlot();
-    if (plot.empty) {
-      emptyChart(plot.empty);
-      return;
-    }
-    state.plotHeight = plot.layout.height || 520;
     try {
+      const plot = makePlot();
+      if (plot.empty) {
+        emptyChart(plot.empty);
+        return;
+      }
+      state.plotHeight = plot.layout.height || 520;
       if (chart.querySelector(".chart-empty")) {
         if (chart.data) window.Plotly.purge(chart);
         chart.replaceChildren();
@@ -914,6 +1079,7 @@
       state.rows = rows;
       state.summaries = summarize(rows);
       state.uniqueCompounds = uniqueCompounds;
+      state.eulerPlot = null;
       state.minRuns = Math.min(3, parsed.length);
       state.exactRuns = 1;
       state.atLeastRuns = 1;
@@ -940,6 +1106,7 @@
     state.rows = [];
     state.summaries = [];
     state.uniqueCompounds = 0;
+    state.eulerPlot = null;
     state.minRuns = 1;
     state.exactRuns = 1;
     state.atLeastRuns = 1;
