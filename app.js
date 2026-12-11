@@ -5,6 +5,8 @@
   const state = {
     files: [],
     rows: [],
+    isDemo: false,
+    isLoading: false,
     summaries: [],
     uniqueCompounds: 0,
     minRuns: 1,
@@ -344,7 +346,7 @@
       chip.append(name, count);
       fileList.appendChild(chip);
     }
-    $("clear-files").disabled = state.files.length === 0;
+    $("clear-files").disabled = state.files.length === 0 || state.isLoading;
     $("workspace").hidden = state.files.length === 0;
     $("empty-state").hidden = state.files.length > 0;
     $("download-plot").disabled = state.files.length === 0;
@@ -1058,13 +1060,55 @@
     }
   }
 
-  async function loadFiles(fileList) {
+  function loadDemo() {
+    if (state.files.length && !state.isDemo && !window.confirm(
+      "Replace the currently loaded data with a synthetic demo? Your original files will not be changed."
+    )) return;
+
+    const compounds = [
+      ["Alpha-pinene", 5.12, [8400000, 9100000, 8700000]],
+      ["Camphene", 5.87, [2300000, 2500000, 2100000]],
+      ["Beta-pinene", 6.43, [4600000, 5100000, 4800000]],
+      ["Myrcene", 7.18, [6800000, 6300000, 7200000]],
+      ["Limonene", 8.64, [15200000, 16800000, 15900000]],
+      ["Eucalyptol", 9.12, [3200000, null, 3600000]],
+      ["Linalool", 10.47, [11700000, 12400000, 10900000]],
+      ["Camphor", 11.83, [null, 1800000, 2200000]],
+      ["Geraniol", 14.26, [5700000, 6200000, 5900000]],
+      ["Caryophyllene", 17.54, [4200000, 4500000, null]],
+      ["Humulene", 18.19, [1600000, null, null]],
+      ["Nerol", 13.72, [null, 1400000, null]]
+    ];
+    const files = Array.from({ length: 3 }, (_, runIndex) => {
+      const rows = compounds
+        .filter(([, , areas]) => areas[runIndex] !== null)
+        .map(([name, rt, areas]) => [
+          (rt + runIndex * 0.02).toFixed(2), name, areas[runIndex]
+        ].join(","));
+      return new File(
+        ["Component RT,Compound Name,Component Area\n", rows.join("\n")],
+        `Demo run ${runIndex + 1}.csv`,
+        { type: "text/csv" }
+      );
+    });
+    loadFiles(files, { demo: true });
+  }
+
+  async function loadFiles(fileList, { demo = false } = {}) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
+    if (state.isLoading) {
+      setNotice("Files are still loading. Please wait before choosing another dataset.", true);
+      return;
+    }
     if (files.some((file) => !/\.csv$/i.test(file.name))) {
       setNotice("Only CSV files can be uploaded.", true);
       return;
     }
+    state.isLoading = true;
+    $("load-demo").disabled = true;
+    $("csv-files").disabled = true;
+    $("clear-files").disabled = true;
     setNotice(`Reading ${files.length} CSV file${files.length === 1 ? "" : "s"} in your browser…`);
     try {
       const parsed = assignRunNames(await Promise.all(files.map(parseCsvFile)));
@@ -1077,6 +1121,7 @@
 
       state.files = parsed;
       state.rows = rows;
+      state.isDemo = demo;
       state.summaries = summarize(rows);
       state.uniqueCompounds = uniqueCompounds;
       state.eulerPlot = null;
@@ -1085,18 +1130,34 @@
       state.atLeastRuns = 1;
       state.maxCompounds = uniqueCompounds ? Math.min(20, uniqueCompounds) : 0;
 
+      if (demo) {
+        $("search").value = "";
+        $("plot-type").value = "mean_area";
+        $("area-millions").checked = true;
+      }
       updateMetricsAndFiles();
       updateTables();
+      if (demo) activateTab($("tab-plots"));
       await renderPlot();
       const invalid = parsed.reduce((sum, file) => sum + file.invalidNumbers, 0);
       setNotice(
+        (demo ? "Demo loaded (synthetic data). " : "") +
         `${parsed.length} run${parsed.length === 1 ? "" : "s"} loaded. ` +
         `${uniqueCompounds.toLocaleString()} unique compounds found.` +
+        (demo ? " Switch analyses, adjust the run threshold, or explore the summary and combined data tabs. Upload your own CSVs to replace the demo." : "") +
         (invalid ? ` ${invalid.toLocaleString()} non-numeric retention-time or area values were treated as missing.` : "")
       );
+      if (demo) {
+        $("tab-plots").focus({ preventScroll: true });
+        $("workspace").scrollIntoView({ block: "start" });
+      }
     } catch (error) {
       setNotice(error.message, true);
     } finally {
+      state.isLoading = false;
+      $("load-demo").disabled = false;
+      $("csv-files").disabled = false;
+      $("clear-files").disabled = state.files.length === 0;
       $("csv-files").value = "";
     }
   }
@@ -1104,6 +1165,7 @@
   function clearFiles() {
     state.files = [];
     state.rows = [];
+    state.isDemo = false;
     state.summaries = [];
     state.uniqueCompounds = 0;
     state.eulerPlot = null;
@@ -1136,6 +1198,7 @@
   }
 
   $("csv-files").addEventListener("change", (event) => loadFiles(event.target.files));
+  $("load-demo").addEventListener("click", loadDemo);
   $("clear-files").addEventListener("click", clearFiles);
   $("min-runs").addEventListener("input", (event) => {
     state.minRuns = Number(event.target.value);

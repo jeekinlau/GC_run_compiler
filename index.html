@@ -19,7 +19,10 @@
           <span class="brand-mark" aria-hidden="true">GC</span>
           <span>Compound Explorer</span>
         </a>
-        <span class="privacy-note"><span class="privacy-dot"></span> Files stay in your browser</span>
+        <div class="topbar-actions">
+          <span class="privacy-note"><span class="privacy-dot"></span> Files stay in your browser</span>
+          <button id="load-demo" class="button button-demo" type="button">Try demo</button>
+        </div>
       </header>
 
       <main>
@@ -169,7 +172,7 @@
         <section id="empty-state" class="empty-state card">
           <div class="empty-illustration" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
           <h2>Your analysis starts with an upload</h2>
-          <p>No sample data is preloaded. Choose one or more GC CSV files above to explore your compounds.</p>
+          <p>Choose GC CSV files above, or select Try demo to explore synthetic sample runs. Nothing is loaded automatically.</p>
         </section>
       </main>
       <footer>GC Compound Explorer <span>·</span> Static browser app</footer>

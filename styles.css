@@ -30,6 +30,7 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: .55; }
 
 .page-shell { width: min(1440px, calc(100% - 48px)); margin: 0 auto; }
 .topbar { height: 74px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.topbar-actions { display: flex; align-items: center; gap: 14px; }
 .brand { display: inline-flex; gap: 11px; align-items: center; color: var(--ink); font-size: 15px; font-weight: 720; text-decoration: none; }
 .brand-mark { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 10px; background: #dceef8; color: var(--blue-dark); font-size: 12px; font-weight: 800; letter-spacing: -.5px; }
 .privacy-note { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
@@ -49,6 +50,8 @@ h2 { margin: 3px 0 0; font-size: 18px; letter-spacing: -.25px; }
 .button-secondary:hover:not(:disabled) { border-color: #a9c5d9; background: #f7fbfe; }
 .button-quiet { background: transparent; color: var(--muted); }
 .button-quiet:hover:not(:disabled) { background: #f2f5f8; color: var(--ink); }
+.button-demo { background: var(--blue); color: white; white-space: nowrap; }
+.button-demo:hover:not(:disabled) { background: var(--blue-dark); }
 
 .drop-zone { min-height: 135px; margin-top: 17px; padding: 18px; display: flex; align-items: center; flex-direction: column; justify-content: center; border: 1px dashed #b9cad8; border-radius: 9px; background: #fbfdff; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
 .drop-zone:hover, .drop-zone.drag-over { border-color: var(--blue); background: #f2f9fd; }
@@ -135,7 +138,8 @@ footer span { padding: 0 4px; }
 
 @media (max-width: 560px) {
   .page-shell { width: calc(100% - 22px); }
-  .topbar { height: 62px; }
+  .topbar { height: auto; min-height: 62px; padding: 12px 0; flex-wrap: wrap; gap: 12px; }
+  .topbar-actions { width: 100%; justify-content: space-between; }
   .privacy-note { font-size: 11px; }
   .intro { padding-top: 27px; }
   .intro p { font-size: 13px; }

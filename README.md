@@ -1,6 +1,6 @@
 # GC Compound Explorer
 
-A browser-only static version of the GC analysis app. It does not include or automatically load any CSV files. Uploaded files are processed in the browser and are not sent to a server.
+A browser-only static version of the GC analysis app. No data is loaded automatically. Uploaded files are processed in the browser and are not sent to a server.
 
 ## Run locally
 
@@ -13,6 +13,12 @@ py -m http.server 8000
 Then open `http://localhost:8000`.
 
 The page uses Papa Parse, Plotly.js, @upsetjs/venn.js, and jsPDF from their public CDNs, so an internet connection is needed to load CSV parsing, interactive charts, Euler layouts, and PDF export.
+
+## Try the demo
+
+Select **Try demo** at the top right, beside the browser-privacy note, to load three synthetic GC runs with 12 compounds. The demo uses the same CSV parsing and analysis workflow as uploaded files, including interactive plots, compound search, run thresholds, tables, and downloads. Compounds shared by all runs, shared by two runs, and unique to one run illustrate the detection and overlap views. The sample data is built into the app; no sample files are fetched.
+
+Starting the demo resets the search, plot selection, and area units and opens the plots tab. If your own data is already loaded, the app asks before replacing it; your original files are never changed. Upload your own CSVs to replace the demo, or select **Clear files** to return to the empty workspace.
 
 ## Upload format
 
